@@ -37,13 +37,22 @@ echoerr() { echo "$@" 1>&2; }
 
 IFS=',' read -a ADDON_GROUPS <<< "$APP_WIZARDS"
 
-# Only root writes the configuration: the app user reads it through its group.
-# If the app user owned these paths, a symbolic link planted there would make
-# this script, and the root commands of the addons, write anywhere.
+# Recent pkgr packages give /etc/APP_NAME to root: only root writes the
+# configuration, and the app user reads it through its group. If the app user
+# owned these paths, a symbolic link planted there would make this script, and
+# the root commands of the addons, write anywhere. Older packages leave
+# /etc/APP_NAME to the app user, whose tasks may still write the configuration:
+# keep giving these paths to the app user there.
+if [ "$(stat -c %u "/etc/${APP_NAME}")" = "0" ] ; then
+	CONFIG_OWNER="root"
+else
+	CONFIG_OWNER="${APP_USER}"
+fi
+
 touch "${DATABASE}"
 # remove empty lines from file
 sed -i '/^$/d' "${DATABASE}"
-chown root:${APP_GROUP} "${DATABASE}"
+chown "${CONFIG_OWNER}:${APP_GROUP}" "${DATABASE}"
 chmod 0640 "${DATABASE}"
 
 . "${INSTALLER_DIR}/wizard"
@@ -92,7 +101,7 @@ for_each_addon() {
 # create various dirs directory
 REQUIRED_DIRS="/etc/${APP_NAME}/conf.d /etc/${APP_NAME}/addons"
 for dir in $REQUIRED_DIRS ; do
-	mkdir -p "$dir" && chown root:${APP_GROUP} "$dir" && chmod 0750 "$dir"
+	mkdir -p "$dir" && chown "${CONFIG_OWNER}:${APP_GROUP}" "$dir" && chmod 0750 "$dir"
 done
 
 build_list_of_addons
